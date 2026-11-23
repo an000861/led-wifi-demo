@@ -1,0 +1,566 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>星闪开发板简易仿真器 · LED 点阵</title>
+<style>
+  :root{
+    --bg:#0b0f14;
+    --panel:#121821;
+    --panel-2:#0e141b;
+    --line:#1f2a37;
+    --text:#dbe6f3;
+    --muted:#7d8ea3;
+    --green:#35e08a;
+    --green-dim:#123a28;
+    --amber:#ffb84d;
+    --blue:#4aa8ff;
+    --red:#ff5f5f;
+    --mono:"Cascadia Mono","Consolas","SFMono-Regular",monospace;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0;min-height:100vh;background:
+      radial-gradient(1200px 600px at 50% -10%,#16202c 0%,#0b0f14 55%,#080b0f 100%);
+    color:var(--text);font-family:"Microsoft YaHei","PingFang SC",system-ui,-apple-system,sans-serif;
+    display:flex;align-items:center;justify-content:center;padding:28px 18px 40px;
+  }
+  .app{width:min(1180px,100%)}
+
+  header{display:flex;align-items:baseline;gap:14px;margin-bottom:18px;flex-wrap:wrap}
+  header h1{font-size:20px;margin:0;letter-spacing:.5px}
+  header .sub{color:var(--muted);font-size:13px}
+  .badge{
+    margin-left:auto;font-size:12px;color:#9fe8c4;border:1px solid #1d5c43;
+    background:#0e2a20;padding:4px 10px;border-radius:999px;letter-spacing:.5px;
+  }
+
+  .board{
+    position:relative;background:linear-gradient(180deg,#151d27,#0d131a);
+    border:1px solid #223041;border-radius:16px;padding:18px 18px 14px;
+    box-shadow:0 24px 60px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.04);
+  }
+  .board-top{display:flex;align-items:center;gap:10px;margin-bottom:12px;flex-wrap:wrap}
+  .board-top .name{font-size:13px;color:#9fb3c8;letter-spacing:1px}
+  .board-top .model{font-size:12px;color:#5d7186}
+  .screw{width:9px;height:9px;border-radius:50%;background:#0a0f15;border:1px solid #2a3a4d;box-shadow:inset 0 1px 2px #000}
+  .screw.tr{margin-left:auto}
+
+  .screen{
+    background:#060a0e;border:1px solid #1b2836;border-radius:12px;
+    padding:14px;box-shadow:inset 0 0 40px rgba(0,0,0,.9),inset 0 0 0 1px rgba(255,255,255,.02);
+  }
+  canvas{display:block;width:100%;height:auto;border-radius:6px}
+
+  .board-bottom{display:flex;align-items:center;gap:16px;margin-top:12px;flex-wrap:wrap}
+  .status{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted)}
+  .led{width:11px;height:11px;border-radius:50%;background:#26313d;box-shadow:inset 0 0 4px #000;transition:.2s}
+  .led.idle{background:#26313d}
+  .led.ready{background:var(--blue);box-shadow:0 0 10px var(--blue)}
+  .led.flash{background:var(--amber);box-shadow:0 0 12px var(--amber);animation:blink .45s infinite}
+  .led.run{background:var(--green);box-shadow:0 0 12px var(--green)}
+  @keyframes blink{50%{opacity:.25}}
+
+  .progress{flex:1;min-width:180px;height:6px;background:#0a1017;border-radius:99px;overflow:hidden;border:1px solid #1b2836}
+  .progress i{display:block;height:100%;width:0%;background:linear-gradient(90deg,#1f8f5f,#35e08a);transition:width .12s linear}
+
+  .layout{display:grid;grid-template-columns:1.15fr .85fr;gap:16px;margin-top:16px}
+  @media (max-width:900px){.layout{grid-template-columns:1fr}}
+
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px}
+  .card h2{font-size:13px;margin:0 0 12px;color:#9fb3c8;font-weight:600;letter-spacing:1px}
+
+  .btns{display:flex;gap:10px;flex-wrap:wrap}
+  button{
+    font-family:inherit;font-size:13px;padding:9px 16px;border-radius:10px;cursor:pointer;
+    border:1px solid #2a3a4d;background:#18222e;color:var(--text);transition:.15s;
+  }
+  button:hover:not(:disabled){background:#1e2b39;border-color:#3a5069}
+  button:active:not(:disabled){transform:translateY(1px)}
+  button:disabled{opacity:.45;cursor:not-allowed}
+  button.primary{background:linear-gradient(180deg,#1f8f5f,#167049);border-color:#2bbd7d;color:#eafff5;font-weight:600}
+  button.primary:hover:not(:disabled){background:linear-gradient(180deg,#25a06b,#1a7d52)}
+  button.ghost{background:transparent}
+
+  .row{display:flex;align-items:center;gap:10px;margin-top:14px;flex-wrap:wrap}
+  .row label{font-size:12px;color:var(--muted);min-width:56px}
+  input[type=text]{
+    flex:1;min-width:140px;font-family:inherit;font-size:13px;padding:9px 12px;border-radius:9px;
+    border:1px solid #2a3a4d;background:#0d141b;color:var(--text);outline:none;
+  }
+  input[type=text]:focus{border-color:#3a6f96;box-shadow:0 0 0 3px rgba(74,168,255,.12)}
+  input[type=range]{flex:1;min-width:120px;accent-color:#35e08a}
+  .val{font-family:var(--mono);font-size:12px;color:#9fe8c4;min-width:40px;text-align:right}
+  .switch{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted);cursor:pointer;user-select:none}
+  .switch input{accent-color:#35e08a;width:15px;height:15px}
+  .seg{display:flex;border:1px solid #2a3a4d;border-radius:9px;overflow:hidden}
+  .seg button{border:0;border-radius:0;padding:7px 12px;font-size:12px;background:#0d141b}
+  .seg button.on{background:#1d3a2e;color:#9fe8c4}
+
+  .console{
+    margin-top:16px;background:#070b10;border:1px solid var(--line);border-radius:12px;padding:12px 14px;
+    height:190px;overflow:auto;font-family:var(--mono);font-size:12px;line-height:1.75;
+    box-shadow:inset 0 0 30px rgba(0,0,0,.6);
+  }
+  .console .ln{white-space:pre-wrap;word-break:break-all}
+  .console .t{color:#4d6076;margin-right:8px}
+  .console .ok{color:#5be3a0}
+  .console .warn{color:var(--amber)}
+  .console .err{color:var(--red)}
+  .console .dim{color:#6b7f95}
+  .cursor{display:inline-block;width:7px;height:13px;background:#5be3a0;vertical-align:-2px;animation:blink 1s steps(1) infinite}
+
+  .hint{margin-top:14px;font-size:12px;color:#5d7186;line-height:1.7}
+  kbd{font-family:var(--mono);font-size:11px;background:#18222e;border:1px solid #2a3a4d;border-bottom-width:2px;border-radius:5px;padding:1px 5px}
+</style>
+</head>
+<body>
+<div class="app">
+
+  <header>
+    <h1>星闪开发板简易仿真器</h1>
+    <span class="sub">SLE · LED 点阵 64 × 16</span>
+    <span class="badge">v1.0 · 单文件离线运行</span>
+  </header>
+
+  <!-- ============ 开发板 ============ -->
+  <section class="board">
+    <div class="board-top">
+      <span class="screw"></span>
+      <span class="name">NearLink Dev Board</span>
+      <span class="model">/ 点阵屏 · 烧录 · 复位</span>
+      <span class="screw tr"></span>
+    </div>
+
+    <div class="screen">
+      <canvas id="matrix"></canvas>
+    </div>
+
+    <div class="board-bottom">
+      <div class="status">
+        <span class="led idle" id="statusLed"></span>
+        <span id="statusText">未上电</span>
+      </div>
+      <div class="progress"><i id="bar"></i></div>
+      <span class="val" id="progressText">0%</span>
+    </div>
+  </section>
+
+  <div class="layout">
+
+    <!-- 控制区 -->
+    <section class="card">
+      <h2>控制面板</h2>
+      <div class="btns">
+        <button class="primary" id="btnFlash">▶ 烧录</button>
+        <button id="btnReset">⟲ 复位</button>
+      </div>
+
+      <div class="row">
+        <label for="txt">显示文字</label>
+        <input type="text" id="txt" maxlength="40" value="hollowold" placeholder="输入要显示的内容">
+        <button class="ghost" id="btnApply">应用</button>
+      </div>
+
+      <div class="row">
+        <label>亮度</label>
+        <input type="range" id="brightness" min="10" max="100" value="85">
+        <span class="val" id="brightnessVal">85%</span>
+      </div>
+
+      <div class="row">
+        <label class="switch"><input type="checkbox" id="scroll"> 滚动字幕</label>
+        <label class="switch"><input type="checkbox" id="round" checked> 圆点样式</label>
+        <div class="seg" id="seg">
+          <button data-speed="slow">慢</button>
+          <button data-speed="normal" class="on">中</button>
+          <button data-speed="fast">快</button>
+        </div>
+      </div>
+
+      <p class="hint">
+        操作顺序：先 <kbd>烧录</kbd> → 观察进度与串口日志 → 屏幕点亮；<kbd>复位</kbd> 清屏并回到上电状态。<br>
+        修改文字后再次烧录即可生效；勾选“滚动字幕”可让长文本循环左移。
+      </p>
+    </section>
+
+    <!-- 串口控制台 -->
+    <section class="card">
+      <h2>串口控制台 · 115200 8N1</h2>
+      <div class="console" id="console"></div>
+    </section>
+  </div>
+
+</div>
+
+<script>
+/* =========================================================
+   1. 字模：5 × 7 点阵（'#' 亮 / '.' 灭）
+   说明：LED 点阵惯例采用大写字形，输入小写会自动转为大写。
+   ========================================================= */
+const FONT = {
+  'A':['.###.','#...#','#...#','#####','#...#','#...#','#...#'],
+  'B':['####.','#...#','#...#','####.','#...#','#...#','####.'],
+  'C':['.###.','#...#','#....','#....','#....','#...#','.###.'],
+  'D':['####.','#...#','#...#','#...#','#...#','#...#','####.'],
+  'E':['#####','#....','#....','####.','#....','#....','#####'],
+  'F':['#####','#....','#....','####.','#....','#....','#....'],
+  'G':['.###.','#...#','#....','#.###','#...#','#...#','.###.'],
+  'H':['#...#','#...#','#...#','#####','#...#','#...#','#...#'],
+  'I':['.###.','..#..','..#..','..#..','..#..','..#..','.###.'],
+  'J':['..###','...#.','...#.','...#.','...#.','#..#.','.##..'],
+  'K':['#...#','#..#.','#.#..','##...','#.#..','#..#.','#...#'],
+  'L':['#....','#....','#....','#....','#....','#....','#####'],
+  'M':['#...#','##.##','#.#.#','#.#.#','#...#','#...#','#...#'],
+  'N':['#...#','##..#','#.#.#','#..##','#...#','#...#','#...#'],
+  'O':['.###.','#...#','#...#','#...#','#...#','#...#','.###.'],
+  'P':['####.','#...#','#...#','####.','#....','#....','#....'],
+  'Q':['.###.','#...#','#...#','#...#','#.#.#','#..#.','.##.#'],
+  'R':['####.','#...#','#...#','####.','#.#..','#..#.','#...#'],
+  'S':['.####','#....','#....','.###.','....#','....#','####.'],
+  'T':['#####','..#..','..#..','..#..','..#..','..#..','..#..'],
+  'U':['#...#','#...#','#...#','#...#','#...#','#...#','.###.'],
+  'V':['#...#','#...#','#...#','#...#','#...#','.#.#.','..#..'],
+  'W':['#...#','#...#','#...#','#.#.#','#.#.#','##.##','#...#'],
+  'X':['#...#','#...#','.#.#.','..#..','.#.#.','#...#','#...#'],
+  'Y':['#...#','#...#','.#.#.','..#..','..#..','..#..','..#..'],
+  'Z':['#####','....#','...#.','..#..','.#...','#....','#####'],
+  '0':['.###.','#...#','#..##','#.#.#','##..#','#...#','.###.'],
+  '1':['..#..','.##..','..#..','..#..','..#..','..#..','.###.'],
+  '2':['.###.','#...#','....#','...#.','..#..','.#...','#####'],
+  '3':['#####','...#.','..#..','...#.','....#','#...#','.###.'],
+  '4':['...#.','..##.','.#.#.','#..#.','#####','...#.','...#.'],
+  '5':['#####','#....','####.','....#','....#','#...#','.###.'],
+  '6':['..##.','.#...','#....','####.','#...#','#...#','.###.'],
+  '7':['#####','....#','...#.','..#..','.#...','.#...','.#...'],
+  '8':['.###.','#...#','#...#','.###.','#...#','#...#','.###.'],
+  '9':['.###.','#...#','#...#','.####','....#','...#.','.##..'],
+  ' ':['.....','.....','.....','.....','.....','.....','.....'],
+  '-':['.....','.....','.....','#####','.....','.....','.....'],
+  '.':['.....','.....','.....','.....','.....','.##..','.##..'],
+  '!':['..#..','..#..','..#..','..#..','..#..','.....','..#..'],
+  '?':['.###.','#...#','....#','...#.','..#..','.....','..#..'],
+  ':':['.....','.##..','.##..','.....','.##..','.##..','.....'],
+  '_':['.....','.....','.....','.....','.....','.....','#####'],
+  '+':['.....','..#..','..#..','#####','..#..','..#..','.....'],
+  '/':['....#','....#','...#.','..#..','.#...','#....','#....']
+};
+
+/* 小写字形（覆盖默认词条 hollowold 用到的字母） */
+const FONT_LOWER = {
+  'h':['#....','#....','#.##.','##..#','#...#','#...#','#...#'],
+  'o':['.....','.....','.###.','#...#','#...#','#...#','.###.'],
+  'l':['.##..','..#..','..#..','..#..','..#..','..#..','.###.'],
+  'w':['.....','.....','#...#','#...#','#.#.#','##.##','#...#'],
+  'd':['....#','....#','.###.','#...#','#...#','#...#','.###.']
+};
+
+const CHAR_W = 5, CHAR_H = 7, GAP = 1;
+
+/* 文本 -> 列位图（每列 7 bit）；小写优先用小写字形，缺字回退大写 */
+function textToColumns(text){
+  const cols = [];
+  for (const ch of text) {
+    const glyph = FONT_LOWER[ch] || FONT[ch.toUpperCase()] || FONT['?'];
+    for (let x = 0; x < CHAR_W; x++) {
+      let mask = 0;
+      for (let y = 0; y < CHAR_H; y++) {
+        if (glyph[y][x] === '#') mask |= (1 << y);
+      }
+      cols.push(mask);
+    }
+    for (let g = 0; g < GAP; g++) cols.push(0);
+  }
+  return cols;
+}
+
+/* =========================================================
+   2. 画布与点阵渲染
+   ========================================================= */
+const COLS = 64, ROWS = 16;
+const canvas = document.getElementById('matrix');
+const ctx = canvas.getContext('2d');
+
+const state = {
+  text: 'hollowold',
+  columns: textToColumns('hollowold'),
+  offset: 0,
+  scrolling: false,
+  round: true,
+  brightness: 0.85,
+  phase: 'idle'          // idle | ready | flashing | running
+};
+
+function resizeCanvas(){
+  const rect = canvas.getBoundingClientRect();
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width  = Math.max(320, Math.round(rect.width  * dpr));
+  canvas.height = Math.round(canvas.width * (ROWS / COLS) * 0.92);
+  canvas.style.height = (canvas.height / dpr) + 'px';
+  draw();
+}
+
+/* 点亮一格的绘制（圆点 / 方块） */
+function drawDot(x, y, size, on, alpha){
+  const cx = x + size / 2, cy = y + size / 2;
+  const r = size * 0.42;
+  ctx.beginPath();
+  if (state.round) ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  else {
+    const s = size * 0.82, rr = size * 0.16;
+    const x0 = cx - s / 2, y0 = cy - s / 2;
+    ctx.moveTo(x0 + rr, y0);
+    ctx.lineTo(x0 + s - rr, y0);
+    ctx.quadraticCurveTo(x0 + s, y0, x0 + s, y0 + rr);
+    ctx.lineTo(x0 + s, y0 + s - rr);
+    ctx.quadraticCurveTo(x0 + s, y0 + s, x0 + s - rr, y0 + s);
+    ctx.lineTo(x0 + rr, y0 + s);
+    ctx.quadraticCurveTo(x0, y0 + s, x0, y0 + s - rr);
+    ctx.lineTo(x0, y0 + rr);
+    ctx.quadraticCurveTo(x0, y0, x0 + rr, y0);
+    ctx.closePath();
+  }
+  if (on) {
+    ctx.fillStyle = `rgba(53,224,138,${alpha})`;
+    ctx.shadowColor = `rgba(53,224,138,${alpha * 0.8})`;
+    ctx.shadowBlur = size * 0.7;
+    ctx.fill();
+    ctx.shadowBlur = 0;
+  } else {
+    ctx.fillStyle = 'rgba(53,224,138,0.055)';
+    ctx.fill();
+  }
+}
+
+function draw(){
+  const W = canvas.width, H = canvas.height;
+  ctx.clearRect(0, 0, W, H);
+  ctx.fillStyle = '#05080b';
+  ctx.fillRect(0, 0, W, H);
+
+  const pad = Math.round(W * 0.006);
+  const cell = Math.min((W - pad * 2) / COLS, (H - pad * 2) / ROWS);
+  const gridW = cell * COLS, gridH = cell * ROWS;
+  const ox = (W - gridW) / 2, oy = (H - gridH) / 2;
+
+  const show = state.phase === 'running';
+  const yOff = Math.floor((ROWS - CHAR_H) / 2);
+
+  let startCol;
+  if (state.scrolling) {
+    const total = state.columns.length || 1;
+    startCol = state.offset % total;
+  } else {
+    startCol = -Math.floor((COLS - state.columns.length) / 2);
+  }
+
+  const total = state.columns.length || 1;
+  const alpha = 0.22 + 0.78 * state.brightness;
+
+  for (let c = 0; c < COLS; c++) {
+    let mask = 0;
+    if (show) {
+      let src = startCol + c;
+      if (state.scrolling) src = ((src % total) + total) % total;
+      if (src >= 0 && src < state.columns.length) mask = state.columns[src];
+    }
+    for (let r = 0; r < ROWS; r++) {
+      const bit = (r >= yOff && r < yOff + CHAR_H) ? ((mask >> (r - yOff)) & 1) : 0;
+      drawDot(ox + c * cell + (cell * 0.09), oy + r * cell + (cell * 0.09), cell * 0.82, !!bit, alpha);
+    }
+  }
+}
+
+/* 滚动动画 */
+let scrollTimer = null;
+const SPEED = { slow: 110, normal: 62, fast: 34 };
+let speed = 'normal';
+
+function startScroll(){
+  stopScroll();
+  if (!state.scrolling) return;
+  scrollTimer = setInterval(() => {
+    state.offset = (state.offset + 1) % (state.columns.length || 1);
+    draw();
+  }, SPEED[speed]);
+}
+function stopScroll(){ if (scrollTimer) { clearInterval(scrollTimer); scrollTimer = null; } }
+
+/* =========================================================
+   3. 串口控制台
+   ========================================================= */
+const con = document.getElementById('console');
+function log(msg, cls = ''){
+  const now = new Date();
+  const t = now.toTimeString().slice(0, 8) + '.' + String(now.getMilliseconds()).padStart(3, '0');
+  const div = document.createElement('div');
+  div.className = 'ln';
+  div.innerHTML = `<span class="t">[${t}]</span><span class="${cls}">${msg}</span>`;
+  con.appendChild(div);
+  con.scrollTop = con.scrollHeight;
+}
+function clearLog(){ con.innerHTML = ''; }
+
+/* =========================================================
+   4. 状态灯 / 进度条
+   ========================================================= */
+const led = document.getElementById('statusLed');
+const statusText = document.getElementById('statusText');
+const bar = document.getElementById('bar');
+const progressText = document.getElementById('progressText');
+
+const STATUS = {
+  idle:    ['idle',    '未上电'],
+  ready:   ['ready',   '就绪 · 等待烧录'],
+  flashing:['flash',   '烧录中…'],
+  running: ['run',     '运行中 · 显示正常']
+};
+function setStatus(key){
+  state.phase = key;
+  const [cls, txt] = STATUS[key];
+  led.className = 'led ' + cls;
+  statusText.textContent = txt;
+}
+function setProgress(p){
+  const v = Math.max(0, Math.min(100, Math.round(p)));
+  bar.style.width = v + '%';
+  progressText.textContent = v + '%';
+}
+
+/* =========================================================
+   5. 烧录 / 复位
+   ========================================================= */
+const btnFlash = document.getElementById('btnFlash');
+const btnReset = document.getElementById('btnReset');
+const btnApply = document.getElementById('btnApply');
+const txt = document.getElementById('txt');
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+let busy = false;
+
+async function flash(){
+  if (busy) return;
+  busy = true;
+  btnFlash.disabled = true; btnReset.disabled = true; btnApply.disabled = true;
+
+  stopScroll();
+  setStatus('ready');
+  setProgress(0);
+  clearLog();
+
+  log('NearLink Flash Tool v1.0  (SLE 2.4GHz)', 'ok');
+  log('目标芯片: Hi2821  接口: USB-CDC  波特率: 115200', 'dim');
+  await sleep(320);
+
+  log('> 编译工程 /src/main.c …', 'dim');
+  await sleep(420);
+  log('  [CC] main.c', 'dim');
+  log('  [CC] led_matrix.c', 'dim');
+  log('  [LD] hollowold.elf  (12.4 KB)', 'ok');
+  await sleep(300);
+  log('> 进入烧录模式，握手成功', 'dim');
+  setStatus('flashing');
+
+  /* 进度动画 */
+  for (let p = 0; p <= 100; p += 4) {
+    setProgress(p);
+    if (p === 32) log('  擦除 Flash … 完成', 'dim');
+    if (p === 60) log('  写入 0x0000-0x3FFF …', 'dim');
+    if (p === 88) log('  校验 CRC32 … 通过', 'dim');
+    await sleep(22);
+  }
+  setProgress(100);
+
+  await sleep(220);
+  log('烧录完成，244 ms，重启运行', 'ok');
+  setStatus('running');
+  log(`> 显示内容: "${state.text}"`, 'ok');
+  log('提示: 修改文字后重新烧录即可更新点阵', 'warn');
+
+  busy = false;
+  btnFlash.disabled = false; btnReset.disabled = false; btnApply.disabled = false;
+
+  state.offset = 0;
+  draw();
+  startScroll();
+}
+
+function reset(){
+  if (busy) return;
+  stopScroll();
+  state.offset = 0;
+  setStatus('idle');
+  setProgress(0);
+  draw();
+  log('— 复位 —', 'warn');
+  log('MCU 重新上电，点阵清空，等待下一次烧录', 'dim');
+}
+
+/* =========================================================
+   6. 交互绑定
+   ========================================================= */
+btnFlash.addEventListener('click', flash);
+btnReset.addEventListener('click', reset);
+
+btnApply.addEventListener('click', () => {
+  const v = (txt.value || '').trim();
+  if (!v) { log('输入不能为空', 'err'); return; }
+  state.text = v;
+  state.columns = textToColumns(v);
+  state.offset = 0;
+  if (state.phase === 'running') {
+    log(`> 文字已更新: "${v}"（重新烧录可写入固件）`, 'warn');
+    draw(); startScroll();
+  } else {
+    log(`> 文字已设置: "${v}"，请点击烧录`, 'dim');
+  }
+});
+
+txt.addEventListener('keydown', e => { if (e.key === 'Enter') btnApply.click(); });
+
+document.getElementById('brightness').addEventListener('input', e => {
+  state.brightness = e.target.value / 100;
+  document.getElementById('brightnessVal').textContent = e.target.value + '%';
+  draw();
+});
+
+document.getElementById('scroll').addEventListener('change', e => {
+  state.scrolling = e.target.checked;
+  state.offset = 0;
+  draw();
+  if (state.phase === 'running') startScroll(); else stopScroll();
+  log(`> 滚动字幕: ${state.scrolling ? '开启' : '关闭'}`, 'dim');
+});
+
+document.getElementById('round').addEventListener('change', e => {
+  state.round = e.target.checked;
+  draw();
+  log(`> 点阵样式: ${state.round ? '圆点' : '方块'}`, 'dim');
+});
+
+document.querySelectorAll('#seg button').forEach(b => {
+  b.addEventListener('click', () => {
+    document.querySelectorAll('#seg button').forEach(x => x.classList.remove('on'));
+    b.classList.add('on');
+    speed = b.dataset.speed;
+    if (state.scrolling && state.phase === 'running') startScroll();
+    log(`> 滚动速度: ${b.textContent}`, 'dim');
+  });
+});
+
+/* 启动 */
+window.addEventListener('resize', resizeCanvas);
+resizeCanvas();
+setStatus('idle');
+setProgress(0);
+log('系统就绪，等待用户操作', 'dim');
+log('点“烧录”开始编译并写入点阵字模', 'dim');
+
+/* 演示模式：地址栏加 ?demo=1 自动烧录一次（用于截图/录屏） */
+if (new URLSearchParams(location.search).has('demo')) {
+  setTimeout(flash, 260);
+}
+</script>
+</body>
+</html>
